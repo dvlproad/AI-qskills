@@ -91,7 +91,7 @@ description: |
 [A7/B7: 独立 HTML 文件] → 当某篇 .md 文章需要附带独立 HTML 页面时（如增强版目录、项目列表、demo 页）：
 
   1. 使用 skill 工具加载 normalize-blog-style
-  2. 按其中的 Step 6「独立 HTML 文件处理」执行
+  2. 按其中的 Step 7「独立 HTML 文件处理」执行
 [A8/B8: 用户确认] → 展示结果让用户确认，确认后再结束
 
 ## 规范细则

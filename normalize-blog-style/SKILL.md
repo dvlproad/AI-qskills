@@ -1,6 +1,6 @@
 ---
 name: normalize-blog-style
-version: 0.0.24
+version: 0.0.31
 description: |
    规范 Hexo 博客的日期显示格式、分类排序、内容处理（去重标题/清理[toc]/引用样式/独立HTML/全站搜索）+ 视觉美化（scrollReveal fadeIn 动画、fairyDustCursor 星光鼠标、clickLove 爱心点击、canvas-particles 粒子背景）+ rating 评分排序（front-matter 方式，可选 JSON 注入补充）
     触发场景：换主题时检查风格一致性；加特效时参考视觉美化方案
@@ -285,16 +285,16 @@ category_exclude:
 机制被纳入 PostAsset 处理。但 Hexo 对此类文件的 slug 计算错误（带前导 `/`），
 导致文件不输出到 `public/`，无法通过 URL 访问。
 
-**触发条件：** `_posts/` 下存在和 `.md` 文章同级的独立 `.html` 页面。
+**触发条件：** `_posts/` 下有独立 `.html` 页面需要可通过 URL 访问（有同名 `.md` 走方法一，无同名 `.md` 走方法二）。
 
-**处理方法：**
+#### 方法一：有同名 `.md`
 
 1. 将 `.html` 移入 `.md` 的资产目录（同名文件夹）中
 2. 更新 `.html` 内的相对路径（图片/fetch 等改为相对于新位置）
 3. 无需加 `skip_render` 配置（HTML 作为 asset 被直接复制）
 4. 不影响本地双击打开
 
-#### 数据生成器脚本
+##### 数据生成器脚本
 
 如果 HTML 页面需要动态数据（如目录解析、项目列表），可以将生成器脚本也放在资产目录下：
 
@@ -319,7 +319,7 @@ source/_posts/
 
 **实例参考：** `总目录.md` → `总目录.html` + `parse-catalog.js` + `data/catalog.json`
 
-#### 首页展示 HTML 内容
+##### 首页展示 HTML 内容
 
 部分文章（如 `dvlproad项目列表`）有独立的 `.html` 版本，比 markdown 渲染效果更好。
 首页默认显示 markdown excerpt，可通过以下方案用 HTML 替代。
@@ -470,6 +470,14 @@ hexo.extend.filter.register('after_post_render', function(post) {
 ```
 
 **效果：** 有 `.html` 文件时，首页展示 iframe + 半透明遮罩（内容虚化不可交互）+ 居中蓝色按钮；用户必须点击按钮或遮罩才能跳转到独立页面，不会误以为 iframe 内容就是全部。没有 `.html` 时照常走 `fixMarkdownImages` → `stripH1` 管线。
+
+#### 方法二：无同名 `.md` 时用 Hexo generator 注册路由
+
+**触发条件：** `.html` 位于 `_posts/` 下但没有同名 `.md`，且不想新建 `.md`、也不想移出 `_posts/`。
+
+`post_asset_folder: true` 下，`_posts/` 文件由 post processor 接管；没有同名 `.md` 时，孤立 `.html` 和 `data/` 不会成为 PostAsset，`hexo server` 访问会 404。`skip_render` 只能让已被 asset/post asset processor 接管的文件保持原样，不能把孤立文件变成资产，所以此场景必须用 generator（或新建同名 `.md`、移出 `_posts/`）。
+
+实现：`project-html-assets-generator.js`，放在博客根目录 `scripts/`。Hexo 启动或生成时自动加载 `scripts/*.js` 并注册 generator，无需手动调用；改动后重启 `hexo server`。代码见下方「参考代码」。
 
 ### Step 8: 本地全站搜索
 
@@ -1679,6 +1687,66 @@ hexo.extend.filter.register('before_generate', function() {
 
 ---
 
+### project-html-assets-generator.js — 孤立项目 HTML/data 路由生成器
+
+在博客根目录 `scripts/project-html-assets-generator.js`：
+
+```javascript
+'use strict';
+var fs = require('fs');
+var path = require('path');
+
+function listFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).reduce(function(files, entry) {
+    var full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return files.concat(listFiles(full));
+    files.push(full);
+    return files;
+  }, []);
+}
+
+function isOrphanHtml(file) {
+  if (path.extname(file).toLowerCase() !== '.html') return false;
+  var md = path.join(path.dirname(file), path.basename(file, '.html') + '.md');
+  return !fs.existsSync(md);
+}
+
+function toRoute(postsDir, file) {
+  return path.relative(postsDir, file).split(path.sep).join('/');
+}
+
+hexo.extend.generator.register('project-html-assets', function() {
+  var postsDir = path.join(this.source_dir, '_posts');
+  var projectDir = path.join(postsDir, 'project');
+  var files = listFiles(projectDir);
+  var htmlFiles = files.filter(isOrphanHtml);
+  var assetFiles = files.filter(function(file) {
+    var ext = path.extname(file).toLowerCase();
+    return ext !== '.md' && ext !== '.html';
+  });
+
+  return htmlFiles.concat(assetFiles).map(function(file) {
+    return {
+      path: toRoute(postsDir, file),
+      data: function() {
+        return fs.createReadStream(file);
+      }
+    };
+  });
+});
+```
+
+- **必须通用扫描 `_posts/project/`**：不要写死 `旅游攻略助手`、`节点冷却记录器` 或任何单个项目名；后续新增孤立 HTML 时会自动生效
+- 只注册没有同名 `.md` 的 `.html`，避免重复接管正常 PostAsset
+- 静态资源排除 `.md` 和 `.html`：`.md` 是文章源文件，HTML 只由上面的孤儿判定注册
+- `path` 用相对 `_posts/` 的路径，页面内 `./data/...` 才能命中
+- `skip_render` 只在有同名 `.md` 的资产目录或 `_posts/` 外普通 asset 中用于原样复制非渲染文件；对本场景无效
+- Hexo 启动/生成时自动加载 `scripts/*.js`；这里只负责 `generator.register`，每次构建由 Hexo 调用。新增或修改脚本后重启 `hexo server`
+- 没有对应文章，方法一的「首页展示 HTML 内容」不适用
+
+---
+
 ### after-footer.ejs — 视觉特效统一加载（四个效果同区添加）
 
 在主题的 `layout/_partial/after-footer.ejs` 末尾（`</body>` 前）添加：
@@ -1718,6 +1786,18 @@ hexo.extend.filter.register('before_generate', function() {
 ---
 
 ## 版本记录
+
+**0.0.31 (2026-11-26): 补充 `scripts/*.js` 由 Hexo 启动/生成时自动加载并注册 generator，无需手动调用**
+
+**0.0.30 (2026-11-26): Step 7 方法二精简为引用 `project-html-assets-generator.js`；通用 generator 代码与约束移入「参考代码」**
+
+**0.0.29 (2026-11-25): 再次修正 Step 7 方法二 — Hexo post processor 不把无同名 `.md` 的 `_posts` 文件交给 asset processor，`skip_render` 无法输出孤立 HTML/data；恢复 generator 方案并要求同时注册 HTML 与 `data/` 路由**
+
+**0.0.28 (2026-11-25): 曾将 Step 7 方法二改为精确 `skip_render` 静态复制；经 Hexo processor 验证无效，已由 0.0.29 修正**
+
+**0.0.27 (2026-11-25): Step 7 调整层级与顺序 — 「数据生成器脚本」「首页展示 HTML 内容」降为方法一的 `#####` 子节，方法二移到最后并改称 Hexo generator**
+
+**0.0.26 (2026-11-25): Step 7 新增方法二 — 无同名 `.md` 时用 `scripts/` 下的 generator 注册 HTML 路由；`skip_render` 对 HTML 无效（已被 0.0.28 修正）**
 
 **0.0.25 (2026-05-28): 新增 Step 15 `fix-cross-links.js` — 修复文章间 `.md` 相对链接跳转 404；Step 15 视觉美化 → Step 16**
 

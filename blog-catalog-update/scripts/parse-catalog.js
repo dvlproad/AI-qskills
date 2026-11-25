@@ -77,7 +77,10 @@ const OUTPUT_FILE = path.resolve(config.output);
 const CATALOG_MD = path.resolve(config.catalogMd);
 
 const SKIP_FILES = new Set(['总目录.md', '总目录_PRD.md']);
+// 分类级硬隐藏：命中的顶层分类写入 hidden:true，总目录.md 和网页都不展示，网页 showAll 也不恢复。
 const HIDDEN_SECTIONS = new Set(['随笔和面试']);
+// 分类级软隐藏：命中的顶层分类及其文章写入 hideFromWeb:true，总目录.md 带 🙈，网页默认过滤但 showAll 可显示。
+const HIDE_FROM_WEB_SECTIONS = new Set(['project']);
 
 // 虚拟大分类
 const VIRTUAL_SECTIONS = [
@@ -249,6 +252,7 @@ function buildMdLinkData(mdContent) {
         secNums.set(url, secMatch[1]);
       }
       const afterLink = mdContent.slice(m.index + m[0].length).split('\n')[0];
+      // 文章级软隐藏：总目录.md 中链接后的 🙈 与 frontmatter hideFromWeb 等价。
       if (afterLink.includes('🙈')) {
         hideFromWeb.set(url, true);
       }
@@ -324,9 +328,15 @@ function countPostsInTree(items) {
   return count;
 }
 
+function markHideFromWebTree(node) {
+  node.hideFromWeb = true;
+  if (node.children) node.children.forEach(markHideFromWebTree);
+}
+
 function markHidden(catalog) {
   for (const s of catalog) {
     if (HIDDEN_SECTIONS.has(s.type)) s.hidden = true;
+    if (HIDE_FROM_WEB_SECTIONS.has(s.type)) markHideFromWebTree(s);
   }
 }
 
@@ -560,6 +570,7 @@ function main() {
       for (const key of rest) {
         if (fm[key] !== undefined) post[key] = fm[key];
       }
+      // 文章级软隐藏：目录仍显示但带 🙈，网页默认过滤，?showAll=true 可显示。
       if (fm.hideFromWeb !== undefined) post.hideFromWeb = fm.hideFromWeb;
     } else {
       console.log('  无 frontmatter: ' + relPath);
