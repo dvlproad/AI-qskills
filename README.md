@@ -257,8 +257,79 @@ flowchart TD
 
 **修复**：在 `renderPodCompactTable()` 前加回 `<tr class="pod-subspec-row" id="..."><td colspan="..." style="padding:0;">`，用 `hidePod` 控制初始 hidden 状态。
 
+### 3. `life-emoji-idiom` 示例页引用了不存在的 `common.js`
+
+`life-emoji-idiom/example/emoji-idiom-guess.html` 曾引用 `../common-model-struct/resources/common.js`，但仓库内没有 `common-model-struct` 目录，导致该页的公共函数（`initCommonUI` / `getApiKey` 等）从未加载，页面实际不可用。
+
+**处理**：统一改为 `../../dev-fw-setting-ai-models/resources/common.js`，与 `life-reply-crush/example/reply-crush-generator.html` 一致。
 
 
+## 实现决策
+
+### API Key 明文切换（眼睛按钮）
+
+背景：API Key 输入框是 `type="password"`，一长串无规律字符在密文下无法确认是否粘贴完整、是否带空格、是否选错平台。增加眼睛按钮切换明文，属于密码框标准做法。
+
+- **范围选 B（改公共层）**：该输入框是「公共部分」，同样的 markup 存在于 `dev-fw-setting-ai-models/resources/base.html`、`life-reply-crush/example/reply-crush-generator.html`、`life-emoji-idiom/example/emoji-idiom-guess.html`；切换逻辑属于公共函数，放 `dev-fw-setting-ai-models/resources/common.js`。只改单个示例会导致以后由模板生成的新页面退化。
+- **交互选 A（点击切换）**：默认密文，点一下显示明文，再点回密文。按住显示虽更安全，但触屏长按会触发系统菜单。
+- **实现选「HTML 写结构 + JS 写逻辑」**：`base.html` 是模板来源，结构需在模板可见；纯 JS 运行时注入会把结构藏进字符串；纯 CSS 的 `-webkit-text-security` 不跨浏览器。
+- 结构：`input` 外包 `relative flex-1`，input 加 `pr-12`；右侧绝对定位 `button type="button" id="toggleApiKey"`，内嵌 eye / eye-off 两种 Heroicons SVG。密文时 `aria-label` / `title` 为「显示 API Key」并显示 eye，明文时为「隐藏 API Key」并显示 eye-off。
+- 逻辑：`common.js` 的 `toggleApiKeyVisibility()` 在 `password` ↔ `text` 间切换并同步图标与文案；`initCommonUI()` 绑定 click。默认密文，不记住明文状态。
+
+### Crush 回复生成：无 UI 核心 + CLI（第一阶段）
+
+目标：把 `reply-crush-generator.html` 里的纯计算逻辑抽出来，让 UI 尚未就绪时也能直接得到生成结果。**本次只做 CLI，不改 `SKILL.md`**（选 C：先 CLI，之后再接 skill）。
+
+决策：
+
+- **Prompt 选 A**：复用页面里的精简版 `SYSTEM_PROMPT`（当前在 `reply-crush-generator.html` 内联），原样搬进核心模块，页面改为引用同一份，CLI 与页面输出一致；后续接 skill 时再决定是否升级为 `SKILL.md` 详细版。
+- **CLI 选 A**：`node reply-crush-cli.js "对方说的话" --platform deepseek|siliconflow [--model ...] [--api-key ...] [--format json|text]`。默认输出 JSON `{"replies":[{type,content}],"usage":{...}}`，`--format text` 每行 `类型: 回复`。缺参退出码 2，API 错误写 stderr 退出码 1。
+- **API Key 来源**：页面里输入框 → `initCommonUI()` 从 `localStorage['api_key_<平台>']` 回填 → `saveApiKey()` 写回 → `getApiKey()` 取输入框或 localStorage → `Authorization: Bearer`。CLI 读不到浏览器 localStorage，因此优先 `--api-key`，否则读环境变量 `DEEPSEEK_API_KEY` / `SILICONFLOW_API_KEY`。
+- **命名**：CLI 文件用 `reply-crush-cli.js` 而非通用 `cli.js`，避免与未来其他 skill 的 CLI 混淆；测试文件同名加 `.test.js`。
+- **测试范围**：只保留 core/CLI 的 `node:test`（6 + 7）；删除页面静态接线测试 `html-integration.test.js`，页面是否接 core 靠人工 review，避免脆弱字符串断言。
+
+设计要点：
+
+1. 新增 `life-reply-crush/scripts/reply-crush-core.js`：双环境模块（浏览器挂 `window.ReplyCrushCore`，Node 用 `module.exports`），导出 `SYSTEM_PROMPT`、`buildUserPrompt(input)`、`parseReplies(content)`（从 `renderAIReplies` 正则段抽出）、`generate({endpoint, model, apiKey, input})`（fetch + 错误处理，返回 `{content, usage}`）。无 DOM、无 localStorage、无依赖，Node 18+ 自带 `fetch`。
+2. 新增 `life-reply-crush/scripts/reply-crush-cli.js`：解析 argv、解析 API Key、调用 core、按 `--format` 输出；平台默认 endpoint/model 从 `platforms.js` 共享读取，页面继续用 `common.js` 的 `PLATFORMS`。
+3. 修改 `life-reply-crush/example/reply-crush-generator.html`：删掉内联 `SYSTEM_PROMPT`，引入 core 脚本；`generateReplies()` 调 core 的 `generate()`，`renderAIReplies()` 调 core 的 `parseReplies()` 后只负责渲染卡片，页面行为与输出不变。
+4. 验证：仓库无测试框架/构建系统，用 13 个 `node:test`（core 6 + CLI 7）、`node --check`、`node reply-crush-cli.js --help`、`git diff --check`；不发真实 API 请求，不新增依赖。
+
+
+### Emoji 猜成语：无 UI 核心 + CLI
+
+目标：把 `emoji-idiom-guess.html` 的 prompt 与请求抽成双环境核心，并提供 CLI，让 UI 未就绪时也能直接猜成语。
+
+决策：
+
+- **范围选 A**：完全对齐 reply-crush，新增 core/CLI/测试，不改 `life-emoji-idiom/SKILL.md`。
+- **Prompt 复用 HTML 精简版**：与 iOS `AIReplySDK` 的 `emojiIdiom` preset 基本一致；不用 `SKILL.md` 详细版，CLI 不引入图片确认流程。
+- **CLI 输出**：默认 JSON `{"content":"...","usage":{...}}`，`--format text` 输出纯答案；不解析自由文本。
+- **平台配置**：`dev-fw-setting-ai-models/resources/platforms.js` 是唯一数据源，`common.js` 与两个 core 都读它；HTML 必须先引 `platforms.js` 再引 `common.js`。
+- **测试**：core 4 项 + CLI 7 项，沿用 `node:test`；不写 HTML 静态接线测试。
+
+设计要点：
+
+1. `life-emoji-idiom/scripts/emoji-idiom-core.js`：双环境纯核心，导出 `SYSTEM_PROMPT`、`buildUserPrompt(input)`、`generate({endpoint, model, apiKey, input})`、`PLATFORM_DEFAULTS` 别名；浏览器挂 `window.EmojiIdiomCore`。
+2. `life-emoji-idiom/scripts/emoji-idiom-cli.js`：`node emoji-idiom-cli.js "👦💰👩🐱" [--platform deepseek|siliconflow] [--model MODEL] [--api-key KEY] [--format json|text]`。
+3. `life-emoji-idiom/example/emoji-idiom-guess.html`：删内联 prompt 与 `fetch`，改调 `EmojiIdiomCore.generate()`，`renderResult()` 只负责渲染。
+
+踩坑：`platforms.js` 必须在 `common.js` 之前加载，否则 `common.js` 顶层 `PLATFORMS` 未定义；两个 core 的 `PLATFORM_DEFAULTS` 都只是共享配置的别名。
+
+
+
+### Core 请求层去重
+
+目标：把两个业务 core 中重复的 `generate` HTTP 请求实现收敛到共享层，避免错误文案和请求字段双份维护。
+
+决策：
+
+- **只抽 `generate`**：不动 CLI、不抽平台加载、不抽导出助手、不改业务 prompt。
+- **共享文件**：`dev-fw-setting-ai-models/resources/chat-request.js`，双环境导出 `generateChatCompletion({endpoint, model, apiKey, systemPrompt, userPrompt, temperature})`。
+- **对外 API 不变**：两个 core 仍导出原字段，CLI 和页面调用方式不变。
+- **测试策略**：共享层完整测请求与错误，两个 core 只测 prompt 转发；共享 4 + reply-crush 13 + emoji 11，总计 28，不写 HTML 静态测试。
+
+踩坑：HTML 必须先引 `platforms.js`，再引 `chat-request.js`，最后引 `common.js` 和业务 core；否则 `common.js` 取不到全局 `PLATFORMS`，或 core 取不到 `window.ChatRequest`。
 ## 版本记录
 
 更多版本记录想看每个 SKILL 内部的版本记录

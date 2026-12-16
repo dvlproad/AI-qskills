@@ -92,24 +92,13 @@
     </div>
 
     <!-- ========== 公共部分: 引入公共JS ========== -->
+    <script src="../../dev-fw-setting-ai-models/resources/platforms.js"></script>
+    <script src="../../dev-fw-setting-ai-models/resources/chat-request.js"></script>
     <script src="../../dev-fw-setting-ai-models/resources/common.js"></script>
+    <script src="../scripts/reply-crush-core.js"></script>
     
     <!-- ========== 业务特定部分: 业务逻辑 ========== -->
     <script>
-        // 业务特定 Prompt
-        const SYSTEM_PROMPT = `你是一个情商大师，专门帮用户用幽默撩人、有情绪张力的方式回复 crush 的消息。
-
-核心目标：回复要有情绪价值——能让对方笑、让对方脸红、让对方想继续聊。
-
-核心方向（这些是底线和方向，不是限制）：
-1. 上位者姿态：回复要体现出"我是主动方，我是在引导这段互动"
-2. 轻占有感：用暗示的方式，比如"从小就没老婆的"暗示对方愿意做你老婆
-3. 避免备胎感：不暴露过度等待或情绪依赖
-4. 拒绝土味和刻意撩：不用"小傻瓜""坏蛋"这类词
-5. 有钩子但不说破：创造一个对方回来后可以自然接住的小情境
-
-规则：每次生成 6-8 个回复，1-2句话，必须让她想接话`;
-
         // 颜色配置
         const CARD_COLORS = [
             'from-orange-400 to-pink-500',
@@ -145,31 +134,15 @@
             showLoadingSkeleton(container);
 
             try {
-                const response = await fetch(PLATFORMS[currentPlatform].endpoint, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${apiKey}`
-                    },
-                    body: JSON.stringify({
-                        model: currentModel,
-                        messages: [
-                            { role: 'system', content: SYSTEM_PROMPT },
-                            { role: 'user', content: `crush：${input}\n\n请生成6-8个不同的回复选项，每个回复一行，格式为：类型: 回复内容` }
-                        ],
-                        temperature: 0.9
-                    })
+                const data = await ReplyCrushCore.generate({
+                    endpoint: PLATFORMS[currentPlatform].endpoint,
+                    model: currentModel,
+                    apiKey,
+                    input
                 });
 
-                const data = await response.json();
-                
-                if (!response.ok) {
-                    const errorMsg = data.error?.message || data.message || JSON.stringify(data);
-                    throw new Error(`请求失败 (${response.status}): ${errorMsg}`);
-                }
-                
-                updateTokenUsage(data);
-                renderAIReplies(data.choices[0].message.content);
+                updateTokenUsage({ usage: data.usage });
+                renderAIReplies(data.content);
                 
             } catch (error) {
                 showErrorCard(container, error.message);
@@ -182,37 +155,7 @@
             const container = document.getElementById('repliesContainer');
             container.innerHTML = '';
             
-            const lines = content.split('\n').filter(line => line.trim());
-            let replies = [];
-            
-            lines.forEach((line) => {
-                let match;
-                const trimmed = line.trim();
-                
-                match = trimmed.match(/^([^：:\-【】]+)[：:\-]\s*(.+)$/);
-                if (match && match[2].length > 2) {
-                    replies.push({ type: match[1].trim(), content: match[2].trim() });
-                    return;
-                }
-                
-                match = trimmed.match(/^【(.+?)】\s*(.+)$/);
-                if (match && match[2].length > 2) {
-                    replies.push({ type: match[1].trim(), content: match[2].trim() });
-                    return;
-                }
-                
-                if (trimmed.length >= 4 && trimmed.length <= 50 && !trimmed.includes('回复') && !trimmed.includes('以下') && !trimmed.includes('生成')) {
-                    replies.push({ type: '选项', content: trimmed });
-                    return;
-                }
-            });
-            
-            if (replies.length === 0) {
-                const possibleReplies = lines.filter(l => l.length > 5 && l.length < 100);
-                possibleReplies.forEach((text, i) => {
-                    replies.push({ type: `选项${i+1}`, content: text.trim() });
-                });
-            }
+            const replies = ReplyCrushCore.parseReplies(content);
             
             if (replies.length === 0) {
                 container.innerHTML = `<div class="bg-white rounded-xl p-6 col-span-2"><p class="text-gray-700 text-lg">${content}</p></div>`;

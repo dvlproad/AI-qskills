@@ -187,6 +187,8 @@ const PLATFORMS = {
 | 文件 | 说明 |
 |------|------|
 | `resources/base.html` | 公共部分模板（含占位符） |
+| `resources/platforms.js` | 平台配置唯一数据源（必须先于 common.js 加载） |
+| `resources/chat-request.js` | 共享 chat completion 请求层（必须早于业务 core 加载） |
 | `resources/common.js` | 公共 JS 函数 |
 | `resources/ARCHITECTURE.md` | 抽取方案详细说明 |
 
@@ -194,7 +196,7 @@ const PLATFORMS = {
 
 1. 参考 `base.html` 作为公共部分模板
 2. 业务页面包含完整 HTML（便于独立运行）
-3. 引入 `common.js` 使用公共函数
+3. 先引入 `platforms.js`，再引入 `chat-request.js`，最后引入 `common.js` 使用公共函数
 
 ### 模板占位符
 

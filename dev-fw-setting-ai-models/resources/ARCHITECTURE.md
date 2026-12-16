@@ -16,6 +16,8 @@ project/
 │   │   ├── head.html      # 公共 head
 │   │   ├── api-key.html   # API Key 设置区
 │   │   ├── result.html    # 结果展示区
+│   │   ├── platforms.js     # 平台配置唯一数据源
+│   │   ├── chat-request.js  # 共享 chat completion 请求层
 │   │   └── common.js
 │   └── pages/
 │       ├── crush.html     # 业务页面（只有业务部分）
