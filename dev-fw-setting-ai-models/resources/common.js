@@ -149,6 +149,22 @@ function getApiKey() {
     return document.getElementById('apiKey').value.trim() || localStorage.getItem(`api_key_${currentPlatform}`);
 }
 
+function toggleApiKeyVisibility() {
+    const input = document.getElementById('apiKey');
+    const eye = document.getElementById('apiKeyEye');
+    const eyeOff = document.getElementById('apiKeyEyeOff');
+    const button = document.getElementById('toggleApiKey');
+    if (!input || !eye || !eyeOff || !button) return;
+
+    const reveal = input.type === 'password';
+    input.type = reveal ? 'text' : 'password';
+    eye.classList.toggle('hidden', reveal);
+    eyeOff.classList.toggle('hidden', !reveal);
+    const label = reveal ? '隐藏 API Key' : '显示 API Key';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('title', label);
+}
+
 function showToast(msg = '已复制到剪贴板！') {
     const toast = document.getElementById('toast');
     toast.textContent = msg;
@@ -283,6 +299,11 @@ function initCommonUI() {
     document.getElementById('apiKey').value = savedKey || '';
     
     updateNextModelTip();
+
+    const toggleApiKeyBtn = document.getElementById('toggleApiKey');
+    if (toggleApiKeyBtn) {
+        toggleApiKeyBtn.addEventListener('click', toggleApiKeyVisibility);
+    }
 }
 
 function startGenerating() {
