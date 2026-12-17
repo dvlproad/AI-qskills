@@ -16,7 +16,7 @@ project/
 │   │   ├── head.html      # 公共 head
 │   │   ├── api-key.html   # API Key 设置区
 │   │   ├── result.html    # 结果展示区
-│   │   ├── platforms.js     # 平台配置唯一数据源
+│   │   ├── platforms.js     # 平台配置（baseUrl）+ getChatEndpoint()
 │   │   ├── chat-request.js  # 共享 chat completion 请求层
 │   │   └── common.js
 │   └── pages/

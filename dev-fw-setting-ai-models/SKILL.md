@@ -27,7 +27,7 @@ description: 当需要创建一个新的 AI 网页/App 时，用于生成除核�
 
 **配置项**：
 - `name`: 平台显示名称
-- `endpoint`: API 端点地址
+- `baseUrl`: API 基础地址（完整端点由 `getChatEndpoint()` 派生）
 - `model`: 默认模型（单模型平台）
 - `models`: 模型列表（多模型平台），每个模型含 id、name、inputPerM、outputPerM、free
 - `apiKeyHelp`: 帮助文本，含 API Key 获取地址、余额查询、官网链接
@@ -50,14 +50,14 @@ description: 当需要创建一个新的 AI 网页/App 时，用于生成除核�
 const PLATFORMS = {
     deepseek: {
         name: 'DeepSeek',
-        endpoint: 'https://api.deepseek.com/v1/chat/completions',
+        baseUrl: 'https://api.deepseek.com/v1',
         model: 'deepseek-chat',
         apiKeyHelp: '获取 API Key: <a href="https://platform.deepseek.com/" target="_blank">https://platform.deepseek.com/</a>',
         pricing: { inputPerM: 0.28, outputPerM: 0.42, currency: '$', url: 'https://api-docs.deepseek.com/quick_start/pricing' }
     },
     siliconflow: {
         name: '硅基流动',
-        endpoint: 'https://api.siliconflow.cn/v1/chat/completions',
+        baseUrl: 'https://api.siliconflow.cn/v1',
         models: [
             { id: 'deepseek-ai/DeepSeek-V3.2', name: 'DeepSeek-V3.2', inputPerM: 2, outputPerM: 3 },
             { id: 'Qwen/Qwen2.5-7B-Instruct', name: 'Qwen2.5-7B', inputPerM: 0, outputPerM: 0, free: true },
@@ -69,6 +69,10 @@ const PLATFORMS = {
         pricing: { inputPerM: 2, outputPerM: 3, currency: '¥', url: 'https://siliconflow.cn/pricing' }
     }
 };
+
+function getChatEndpoint(platform) {
+    return `${String(platform.baseUrl).replace(/\/+$/, '')}/chat/completions`;
+}
 ```
 
 ---
@@ -187,7 +191,7 @@ const PLATFORMS = {
 | 文件 | 说明 |
 |------|------|
 | `resources/base.html` | 公共部分模板（含占位符） |
-| `resources/platforms.js` | 平台配置唯一数据源（必须先于 common.js 加载） |
+| `resources/platforms.js` | 平台配置唯一数据源（`baseUrl`）+ `getChatEndpoint()`（必须先于 common.js 加载） |
 | `resources/chat-request.js` | 共享 chat completion 请求层（必须早于业务 core 加载） |
 | `resources/common.js` | 公共 JS 函数 |
 | `resources/ARCHITECTURE.md` | 抽取方案详细说明 |
@@ -197,6 +201,7 @@ const PLATFORMS = {
 1. 参考 `base.html` 作为公共部分模板
 2. 业务页面包含完整 HTML（便于独立运行）
 3. 先引入 `platforms.js`，再引入 `chat-request.js`，最后引入 `common.js` 使用公共函数
+4. 页面/CLI 调用请求时用 `getChatEndpoint(platform)` 生成完整 endpoint
 
 ### 模板占位符
 

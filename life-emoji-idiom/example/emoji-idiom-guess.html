@@ -139,7 +139,7 @@
 
             try {
                 const data = await EmojiIdiomCore.generate({
-                    endpoint: PLATFORMS[currentPlatform].endpoint,
+                    endpoint: getChatEndpoint(PLATFORMS[currentPlatform]),
                     model: currentModel,
                     apiKey,
                     input

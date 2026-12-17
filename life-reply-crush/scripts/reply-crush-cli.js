@@ -1,4 +1,5 @@
 const { PLATFORM_DEFAULTS, parseReplies, generate } = require('./reply-crush-core.js');
+const { getChatEndpoint } = require('../../dev-fw-setting-ai-models/resources/platforms.js');
 
 function usage() {
   return '用法: node reply-crush-cli.js "对方说的话" [--platform deepseek|siliconflow] [--model MODEL] [--api-key KEY] [--format json|text]';
@@ -86,7 +87,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   const platform = PLATFORM_DEFAULTS[args.platform];
   try {
     const data = await generate({
-      endpoint: platform.endpoint,
+      endpoint: getChatEndpoint(platform),
       model: args.model || platform.model,
       apiKey,
       input

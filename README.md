@@ -291,7 +291,7 @@ flowchart TD
 设计要点：
 
 1. 新增 `life-reply-crush/scripts/reply-crush-core.js`：双环境模块（浏览器挂 `window.ReplyCrushCore`，Node 用 `module.exports`），导出 `SYSTEM_PROMPT`、`buildUserPrompt(input)`、`parseReplies(content)`（从 `renderAIReplies` 正则段抽出）、`generate({endpoint, model, apiKey, input})`（fetch + 错误处理，返回 `{content, usage}`）。无 DOM、无 localStorage、无依赖，Node 18+ 自带 `fetch`。
-2. 新增 `life-reply-crush/scripts/reply-crush-cli.js`：解析 argv、解析 API Key、调用 core、按 `--format` 输出；平台默认 endpoint/model 从 `platforms.js` 共享读取，页面继续用 `common.js` 的 `PLATFORMS`。
+2. 新增 `life-reply-crush/scripts/reply-crush-cli.js`：解析 argv、解析 API Key、调用 core、按 `--format` 输出；平台默认 baseUrl/model（endpoint 由 helper 派生）从 `platforms.js` 共享读取，页面继续用 `common.js` 的 `PLATFORMS`。
 3. 修改 `life-reply-crush/example/reply-crush-generator.html`：删掉内联 `SYSTEM_PROMPT`，引入 core 脚本；`generateReplies()` 调 core 的 `generate()`，`renderAIReplies()` 调 core 的 `parseReplies()` 后只负责渲染卡片，页面行为与输出不变。
 4. 验证：仓库无测试框架/构建系统，用 13 个 `node:test`（core 6 + CLI 7）、`node --check`、`node reply-crush-cli.js --help`、`git diff --check`；不发真实 API 请求，不新增依赖。
 
@@ -330,6 +330,18 @@ flowchart TD
 - **测试策略**：共享层完整测请求与错误，两个 core 只测 prompt 转发；共享 4 + reply-crush 13 + emoji 11，总计 28，不写 HTML 静态测试。
 
 踩坑：HTML 必须先引 `platforms.js`，再引 `chat-request.js`，最后引 `common.js` 和业务 core；否则 `common.js` 取不到全局 `PLATFORMS`，或 core 取不到 `window.ChatRequest`。
+
+### platforms.js 改为 baseUrl
+
+目标：平台配置层只保留 `baseUrl`，完整 chat completions endpoint 通过 `getChatEndpoint(platform)` 统一派生，便于外部 OpenAI-compatible 项目直接复用 `baseUrl`。
+
+决策：
+
+- **配置层**：`platforms.js` 使用 `baseUrl`，不再存完整 `endpoint` 字符串。
+- **派生 helper**：导出并挂载 `getChatEndpoint(platform)`，返回 `<baseUrl>/chat/completions`（自动去尾斜杠）。
+- **请求层不变**：`chat-request.js` 和两个 core 仍接收完整 `endpoint`；调用处改用 helper 派生 endpoint。
+- **测试**：新增 `platforms.test.js` 5 项；全量 33 项（platforms 5 + chat-request 4 + reply-crush 13 + emoji 11）。
+
 ## 版本记录
 
 更多版本记录想看每个 SKILL 内部的版本记录

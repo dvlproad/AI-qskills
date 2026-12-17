@@ -135,7 +135,7 @@
 
             try {
                 const data = await ReplyCrushCore.generate({
-                    endpoint: PLATFORMS[currentPlatform].endpoint,
+                    endpoint: getChatEndpoint(PLATFORMS[currentPlatform]),
                     model: currentModel,
                     apiKey,
                     input
